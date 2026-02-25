@@ -7,6 +7,9 @@ const app = express();
 const PORT = process.env.PORT || 3000;
 
 app.use(express.json());
+
+app.get('/', (req, res) => res.status(200).send('OK'));
+
 app.use(express.static(path.join(__dirname)));
 
 const client = new Anthropic({ apiKey: process.env.ANTHROPIC_API_KEY });
@@ -65,6 +68,4 @@ app.post('/api/check', async (req, res) => {
   }
 });
 
-app.listen(PORT, '0.0.0.0', () => {
-  console.log(`서버가 0.0.0.0:${PORT}에서 실행 중입니다.`);
-});
+app.listen(PORT, '0.0.0.0', () => console.log('Server is running'));
