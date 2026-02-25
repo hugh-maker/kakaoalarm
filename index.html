@@ -1,0 +1,708 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>카카오 알림톡 검수 도우미</title>
+  <script src="https://cdn.jsdelivr.net/npm/marked/marked.min.js"></script>
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+
+    body {
+      font-family: -apple-system, 'Apple SD Gothic Neo', 'Malgun Gothic', sans-serif;
+      background: #f0f0f0;
+      min-height: 100vh;
+      color: #222;
+    }
+
+    /* ── Header ── */
+    .header {
+      background: #FEE500;
+      padding: 20px 24px;
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      box-shadow: 0 2px 8px rgba(0,0,0,0.12);
+      position: sticky;
+      top: 0;
+      z-index: 100;
+    }
+    .header-icon {
+      width: 44px; height: 44px;
+      background: #3C1E1E;
+      border-radius: 12px;
+      display: flex; align-items: center; justify-content: center;
+      font-size: 24px;
+    }
+    .header-text h1 {
+      font-size: 18px;
+      font-weight: 700;
+      color: #3C1E1E;
+      line-height: 1.2;
+    }
+    .header-text p {
+      font-size: 12px;
+      color: #5C3D2E;
+      margin-top: 2px;
+    }
+
+    /* ── Main layout ── */
+    .container {
+      max-width: 860px;
+      margin: 0 auto;
+      padding: 28px 16px 60px;
+    }
+
+    /* ── Input card ── */
+    .input-card {
+      background: #fff;
+      border-radius: 16px;
+      padding: 24px;
+      box-shadow: 0 2px 12px rgba(0,0,0,0.08);
+      margin-bottom: 20px;
+    }
+    .input-card label {
+      display: block;
+      font-size: 14px;
+      font-weight: 600;
+      color: #444;
+      margin-bottom: 10px;
+    }
+    .input-card label span {
+      font-weight: 400;
+      color: #999;
+      font-size: 12px;
+      margin-left: 6px;
+    }
+    textarea {
+      width: 100%;
+      min-height: 180px;
+      padding: 14px;
+      border: 1.5px solid #e0e0e0;
+      border-radius: 10px;
+      font-size: 14px;
+      font-family: inherit;
+      resize: vertical;
+      line-height: 1.7;
+      transition: border-color 0.2s;
+      color: #333;
+    }
+    textarea:focus {
+      outline: none;
+      border-color: #FEE500;
+      box-shadow: 0 0 0 3px rgba(254,229,0,0.25);
+    }
+    textarea::placeholder { color: #bbb; }
+
+    .input-footer {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      margin-top: 12px;
+    }
+    .char-count { font-size: 12px; color: #999; }
+
+    .btn-check {
+      background: #FEE500;
+      color: #3C1E1E;
+      border: none;
+      border-radius: 10px;
+      padding: 12px 28px;
+      font-size: 15px;
+      font-weight: 700;
+      cursor: pointer;
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      transition: background 0.15s, transform 0.1s;
+      font-family: inherit;
+    }
+    .btn-check:hover:not(:disabled) { background: #FFD700; }
+    .btn-check:active:not(:disabled) { transform: scale(0.97); }
+    .btn-check:disabled { opacity: 0.6; cursor: not-allowed; }
+
+    /* ── Loading ── */
+    #loading {
+      display: none;
+      background: #fff;
+      border-radius: 16px;
+      padding: 32px 24px;
+      text-align: center;
+      box-shadow: 0 2px 12px rgba(0,0,0,0.08);
+      margin-bottom: 20px;
+    }
+    .loading-title {
+      font-size: 15px;
+      font-weight: 600;
+      color: #444;
+      margin-bottom: 20px;
+    }
+    .progress-steps {
+      display: flex;
+      justify-content: center;
+      gap: 8px;
+      flex-wrap: wrap;
+    }
+    .step {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      padding: 6px 14px;
+      border-radius: 20px;
+      font-size: 12px;
+      font-weight: 500;
+      background: #f5f5f5;
+      color: #aaa;
+      transition: all 0.3s;
+    }
+    .step.active {
+      background: #FFF9C4;
+      color: #8B7000;
+    }
+    .step.done {
+      background: #E8F5E9;
+      color: #2E7D32;
+    }
+    .step .dot {
+      width: 7px; height: 7px;
+      border-radius: 50%;
+      background: currentColor;
+    }
+    .step.active .dot {
+      animation: pulse 1s infinite;
+    }
+    @keyframes pulse {
+      0%, 100% { opacity: 1; }
+      50% { opacity: 0.3; }
+    }
+
+    /* ── Streaming raw text ── */
+    #streaming-area {
+      display: none;
+      background: #fff;
+      border-radius: 16px;
+      padding: 20px 24px;
+      box-shadow: 0 2px 12px rgba(0,0,0,0.08);
+      margin-bottom: 20px;
+      font-size: 13px;
+      line-height: 1.8;
+      color: #555;
+      max-height: 200px;
+      overflow-y: auto;
+    }
+    #streaming-text {
+      white-space: pre-wrap;
+      word-break: break-all;
+    }
+    .cursor {
+      display: inline-block;
+      width: 2px;
+      height: 14px;
+      background: #FEE500;
+      vertical-align: middle;
+      margin-left: 2px;
+      animation: blink 0.7s infinite;
+    }
+    @keyframes blink {
+      0%, 100% { opacity: 1; }
+      50% { opacity: 0; }
+    }
+
+    /* ── Results ── */
+    #results { display: none; }
+
+    .result-grid {
+      display: grid;
+      grid-template-columns: 1fr;
+      gap: 16px;
+    }
+
+    .result-card {
+      background: #fff;
+      border-radius: 16px;
+      box-shadow: 0 2px 12px rgba(0,0,0,0.08);
+      overflow: hidden;
+      animation: slideUp 0.4s ease both;
+    }
+    @keyframes slideUp {
+      from { opacity: 0; transform: translateY(16px); }
+      to   { opacity: 1; transform: translateY(0); }
+    }
+    .result-card:nth-child(1) { animation-delay: 0.05s; }
+    .result-card:nth-child(2) { animation-delay: 0.12s; }
+    .result-card:nth-child(3) { animation-delay: 0.19s; }
+    .result-card:nth-child(4) { animation-delay: 0.26s; }
+
+    .card-header {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      padding: 14px 20px;
+      border-bottom: 1px solid rgba(0,0,0,0.06);
+    }
+    .card-icon {
+      font-size: 20px;
+      line-height: 1;
+    }
+    .card-title {
+      font-size: 14px;
+      font-weight: 700;
+    }
+    .card-body {
+      padding: 18px 20px;
+    }
+
+    /* Card themes */
+    .card-danger .card-header  { background: #FFF5F5; border-left: 4px solid #FF3B30; }
+    .card-danger .card-title   { color: #CC2A20; }
+    .card-success .card-header { background: #F0FFF4; border-left: 4px solid #34C759; }
+    .card-success .card-title  { color: #1A7A35; }
+    .card-info .card-header    { background: #F0F8FF; border-left: 4px solid #007AFF; }
+    .card-info .card-title     { color: #005AC8; }
+    .card-purple .card-header  { background: #F8F5FF; border-left: 4px solid #AF52DE; }
+    .card-purple .card-title   { color: #7B2EA8; }
+
+    /* Markdown rendering inside cards */
+    .card-body h1, .card-body h2, .card-body h3 {
+      font-size: 14px; font-weight: 700; margin: 12px 0 6px; color: #333;
+    }
+    .card-body p { font-size: 14px; line-height: 1.8; color: #444; margin-bottom: 8px; }
+    .card-body ul, .card-body ol { padding-left: 20px; }
+    .card-body li { font-size: 14px; line-height: 1.8; color: #444; margin-bottom: 4px; }
+    .card-body strong { font-weight: 700; color: #222; }
+    .card-body code {
+      background: #f5f5f5; padding: 1px 5px; border-radius: 4px;
+      font-size: 13px; font-family: monospace;
+    }
+    .card-body hr { border: none; border-top: 1px solid #eee; margin: 12px 0; }
+
+    /* KakaoTalk bubble for revised message */
+    .kakao-bubble-wrapper {
+      background: #B2C7D9;
+      border-radius: 12px;
+      padding: 16px;
+      margin-bottom: 12px;
+    }
+    .kakao-bubble {
+      background: #fff;
+      border-radius: 2px 12px 12px 12px;
+      padding: 14px 16px;
+      font-size: 13.5px;
+      line-height: 1.9;
+      color: #1a1a1a;
+      white-space: pre-wrap;
+      word-break: break-all;
+      box-shadow: 0 1px 3px rgba(0,0,0,0.12);
+    }
+    .kakao-label {
+      font-size: 11px;
+      color: #6a8496;
+      margin-bottom: 6px;
+      font-weight: 600;
+      letter-spacing: 0.3px;
+    }
+    .copy-btn {
+      background: rgba(255,255,255,0.85);
+      border: 1px solid #ccc;
+      border-radius: 6px;
+      padding: 5px 12px;
+      font-size: 12px;
+      cursor: pointer;
+      color: #555;
+      margin-top: 8px;
+      font-family: inherit;
+      transition: background 0.15s;
+    }
+    .copy-btn:hover { background: #fff; }
+    .copy-btn.copied { background: #E8F5E9; color: #2E7D32; border-color: #81C784; }
+
+    /* Feedback badge */
+    .feedback-badge {
+      display: inline-block;
+      padding: 6px 14px;
+      border-radius: 20px;
+      font-size: 13px;
+      font-weight: 700;
+      margin-bottom: 12px;
+    }
+    .badge-pass { background: #E8F5E9; color: #1B5E20; }
+    .badge-fail { background: #FFEBEE; color: #B71C1C; }
+
+    /* ── Reset button ── */
+    #reset-btn {
+      display: none;
+      margin: 20px auto 0;
+      background: #f0f0f0;
+      border: none;
+      border-radius: 10px;
+      padding: 11px 24px;
+      font-size: 14px;
+      font-weight: 600;
+      color: #555;
+      cursor: pointer;
+      font-family: inherit;
+      transition: background 0.15s;
+    }
+    #reset-btn:hover { background: #e0e0e0; }
+
+    /* ── Error ── */
+    .error-card {
+      background: #fff;
+      border-radius: 16px;
+      padding: 24px;
+      box-shadow: 0 2px 12px rgba(0,0,0,0.08);
+      border-left: 4px solid #FF3B30;
+      margin-bottom: 20px;
+      display: none;
+    }
+    .error-card p { font-size: 14px; color: #CC2A20; }
+
+    /* ── Footer ── */
+    .footer {
+      text-align: center;
+      font-size: 11px;
+      color: #aaa;
+      margin-top: 40px;
+    }
+
+    @media (max-width: 600px) {
+      .header { padding: 14px 16px; }
+      .input-card { padding: 18px; }
+      .btn-check { padding: 11px 20px; font-size: 14px; }
+    }
+  </style>
+</head>
+<body>
+
+<header class="header">
+  <div class="header-icon">💬</div>
+  <div class="header-text">
+    <h1>알림톡 검수 도우미</h1>
+    <p>카카오 알림톡 검수 가이드라인 기반 AI 분석</p>
+  </div>
+</header>
+
+<div class="container">
+
+  <!-- 입력 카드 -->
+  <div class="input-card">
+    <label for="draft">
+      알림톡 초안 입력
+      <span>카카오 검수 전 AI가 미리 분석해드립니다</span>
+    </label>
+    <textarea
+      id="draft"
+      placeholder="예시)&#10;안녕하세요, 고객님!&#10;지금 바로 가입하시면 특별 혜택을 드립니다.&#10;이번 달만 30% 할인 혜택을 놓치지 마세요!&#10;▶ 지금 신청하기"
+    ></textarea>
+    <div class="input-footer">
+      <span class="char-count"><span id="char-count">0</span>자</span>
+      <button class="btn-check" id="check-btn" onclick="checkAlimtalk()">
+        <span>🔍</span> 검수 시작
+      </button>
+    </div>
+  </div>
+
+  <!-- 에러 -->
+  <div class="error-card" id="error-card">
+    <p id="error-msg"></p>
+  </div>
+
+  <!-- 로딩 -->
+  <div id="loading">
+    <div class="loading-title">AI가 알림톡을 분석하고 있습니다...</div>
+    <div class="progress-steps">
+      <div class="step" id="step-1"><span class="dot"></span> 부결 위험 요소 검토</div>
+      <div class="step" id="step-2"><span class="dot"></span> 수정안 작성</div>
+      <div class="step" id="step-3"><span class="dot"></span> 수정 포인트 정리</div>
+      <div class="step" id="step-4"><span class="dot"></span> 최종 피드백</div>
+    </div>
+  </div>
+
+  <!-- 스트리밍 미리보기 (선택적) -->
+  <div id="streaming-area">
+    <div id="streaming-text"></div><span class="cursor"></span>
+  </div>
+
+  <!-- 결과 카드 -->
+  <div id="results">
+    <div class="result-grid">
+
+      <div class="result-card card-danger">
+        <div class="card-header">
+          <span class="card-icon">⚠️</span>
+          <span class="card-title">부결 위험 요소</span>
+        </div>
+        <div class="card-body" id="section-risk"></div>
+      </div>
+
+      <div class="result-card card-success">
+        <div class="card-header">
+          <span class="card-icon">✅</span>
+          <span class="card-title">수정된 알림톡</span>
+        </div>
+        <div class="card-body" id="section-revised"></div>
+      </div>
+
+      <div class="result-card card-info">
+        <div class="card-header">
+          <span class="card-icon">📝</span>
+          <span class="card-title">수정 포인트</span>
+        </div>
+        <div class="card-body" id="section-points"></div>
+      </div>
+
+      <div class="result-card card-purple">
+        <div class="card-header">
+          <span class="card-icon">💬</span>
+          <span class="card-title">최종 피드백</span>
+        </div>
+        <div class="card-body" id="section-feedback"></div>
+      </div>
+
+    </div>
+  </div>
+
+  <button id="reset-btn" onclick="reset()">↩ 다시 검수하기</button>
+
+  <div class="footer">
+    카카오 공식 가이드라인 기반 · AI 분석 결과이므로 최종 검수는 직접 확인하세요
+  </div>
+
+</div>
+
+<script>
+  // 글자 수 카운터
+  const draftEl = document.getElementById('draft');
+  const charCountEl = document.getElementById('char-count');
+  draftEl.addEventListener('input', () => {
+    charCountEl.textContent = draftEl.value.length;
+  });
+
+  // Enter + Ctrl/Cmd 단축키
+  draftEl.addEventListener('keydown', (e) => {
+    if ((e.ctrlKey || e.metaKey) && e.key === 'Enter') checkAlimtalk();
+  });
+
+  // 섹션 파싱
+  function parseSections(text) {
+    const patterns = [
+      { key: 'risk',     regex: /##\s*\[부결 위험 요소\]([\s\S]*?)(?=##\s*\[|$)/ },
+      { key: 'revised',  regex: /##\s*\[수정된 알림톡\]([\s\S]*?)(?=##\s*\[|$)/ },
+      { key: 'points',   regex: /##\s*\[수정 포인트\]([\s\S]*?)(?=##\s*\[|$)/ },
+      { key: 'feedback', regex: /##\s*\[확실한 피드백\]([\s\S]*?)(?=##\s*\[|$)/ },
+    ];
+    const result = {};
+    for (const { key, regex } of patterns) {
+      const m = text.match(regex);
+      result[key] = m ? m[1].trim() : '';
+    }
+    return result;
+  }
+
+  // 로딩 단계 업데이트
+  function updateStep(text) {
+    const steps = {
+      '부결': 'step-1',
+      '수정된': 'step-2',
+      '수정 포인트': 'step-3',
+      '확실한': 'step-4',
+    };
+    for (const [keyword, stepId] of Object.entries(steps)) {
+      if (text.includes(keyword)) {
+        const prevSteps = ['step-1', 'step-2', 'step-3', 'step-4'];
+        const idx = prevSteps.indexOf(stepId);
+        // 이전 단계 완료 처리
+        for (let i = 0; i < idx; i++) {
+          const el = document.getElementById(prevSteps[i]);
+          el.classList.remove('active');
+          el.classList.add('done');
+        }
+        const el = document.getElementById(stepId);
+        if (!el.classList.contains('done')) {
+          el.classList.add('active');
+        }
+      }
+    }
+  }
+
+  // "수정된 알림톡" 섹션 전용 렌더링 (카카오 버블 스타일)
+  function renderRevised(text) {
+    const container = document.getElementById('section-revised');
+    if (!text) {
+      container.innerHTML = '<p style="color:#aaa">내용을 추출하지 못했습니다.</p>';
+      return;
+    }
+
+    // #{변수} 하이라이트
+    const highlighted = text.replace(/\#\{[^}]+\}/g, (m) =>
+      `<span style="background:#FFF9C4;color:#8B7000;padding:1px 3px;border-radius:3px;font-weight:600">${m}</span>`
+    );
+
+    container.innerHTML = `
+      <div class="kakao-bubble-wrapper">
+        <div class="kakao-label">수정된 알림톡 미리보기</div>
+        <div class="kakao-bubble" id="bubble-text">${highlighted}</div>
+        <button class="copy-btn" id="copy-btn" onclick="copyRevised()">📋 복사</button>
+      </div>
+    `;
+  }
+
+  // 복사 기능
+  function copyRevised() {
+    const bubble = document.getElementById('bubble-text');
+    if (!bubble) return;
+    const plain = bubble.innerText;
+    navigator.clipboard.writeText(plain).then(() => {
+      const btn = document.getElementById('copy-btn');
+      btn.textContent = '✅ 복사됨';
+      btn.classList.add('copied');
+      setTimeout(() => {
+        btn.textContent = '📋 복사';
+        btn.classList.remove('copied');
+      }, 2000);
+    });
+  }
+
+  // 피드백 섹션 렌더링 (통과/불가 배지 추가)
+  function renderFeedback(text) {
+    const container = document.getElementById('section-feedback');
+    if (!text) {
+      container.innerHTML = '<p style="color:#aaa">내용을 추출하지 못했습니다.</p>';
+      return;
+    }
+    const isPass = text.includes('통과 가능성') || text.includes('✅');
+    const isFail = text.includes('불가') || text.includes('❌');
+
+    let badge = '';
+    if (isPass && !isFail) {
+      badge = `<span class="feedback-badge badge-pass">✅ 통과 가능</span>`;
+    } else if (isFail) {
+      badge = `<span class="feedback-badge badge-fail">❌ 통과 불가</span>`;
+    }
+    container.innerHTML = badge + marked.parse(text);
+  }
+
+  // 결과 렌더링
+  function renderResults(fullText) {
+    const sections = parseSections(fullText);
+
+    document.getElementById('section-risk').innerHTML =
+      marked.parse(sections.risk || '내용을 추출하지 못했습니다.');
+
+    renderRevised(sections.revised);
+
+    document.getElementById('section-points').innerHTML =
+      marked.parse(sections.points || '내용을 추출하지 못했습니다.');
+
+    renderFeedback(sections.feedback);
+
+    // 모든 단계 완료
+    ['step-1','step-2','step-3','step-4'].forEach(id => {
+      const el = document.getElementById(id);
+      el.classList.remove('active');
+      el.classList.add('done');
+    });
+
+    // UI 전환
+    document.getElementById('loading').style.display = 'none';
+    document.getElementById('streaming-area').style.display = 'none';
+    document.getElementById('results').style.display = 'block';
+    document.getElementById('reset-btn').style.display = 'block';
+    document.getElementById('check-btn').disabled = false;
+  }
+
+  // 메인 함수
+  async function checkAlimtalk() {
+    const draft = draftEl.value.trim();
+    if (!draft) {
+      draftEl.focus();
+      draftEl.style.borderColor = '#FF3B30';
+      setTimeout(() => { draftEl.style.borderColor = ''; }, 1500);
+      return;
+    }
+
+    // UI 초기화
+    document.getElementById('error-card').style.display = 'none';
+    document.getElementById('results').style.display = 'none';
+    document.getElementById('reset-btn').style.display = 'none';
+    document.getElementById('streaming-area').style.display = 'block';
+    document.getElementById('streaming-text').textContent = '';
+    document.getElementById('check-btn').disabled = true;
+    document.getElementById('loading').style.display = 'block';
+    ['step-1','step-2','step-3','step-4'].forEach(id => {
+      const el = document.getElementById(id);
+      el.classList.remove('active', 'done');
+    });
+
+    let fullText = '';
+
+    try {
+      const response = await fetch('/api/check', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ draft }),
+      });
+
+      if (!response.ok) {
+        const err = await response.json();
+        throw new Error(err.error || '서버 오류가 발생했습니다.');
+      }
+
+      const reader = response.body.getReader();
+      const decoder = new TextDecoder();
+      let buffer = '';
+
+      while (true) {
+        const { done, value } = await reader.read();
+        if (done) break;
+
+        buffer += decoder.decode(value, { stream: true });
+        const lines = buffer.split('\n');
+        buffer = lines.pop();
+
+        for (const line of lines) {
+          if (!line.startsWith('data: ')) continue;
+          const raw = line.slice(6).trim();
+
+          let data;
+          try { data = JSON.parse(raw); } catch { continue; }
+
+          if (data.type === 'text') {
+            fullText += data.content;
+            document.getElementById('streaming-text').textContent = fullText;
+            updateStep(fullText);
+          } else if (data.type === 'done') {
+            renderResults(fullText);
+            return;
+          } else if (data.type === 'error') {
+            throw new Error(data.message);
+          }
+        }
+      }
+
+      // 스트림이 'done' 없이 끝난 경우
+      if (fullText) renderResults(fullText);
+
+    } catch (err) {
+      document.getElementById('loading').style.display = 'none';
+      document.getElementById('streaming-area').style.display = 'none';
+      const errCard = document.getElementById('error-card');
+      document.getElementById('error-msg').textContent = '오류: ' + err.message;
+      errCard.style.display = 'block';
+      document.getElementById('check-btn').disabled = false;
+      document.getElementById('reset-btn').style.display = 'block';
+    }
+  }
+
+  // 초기화
+  function reset() {
+    document.getElementById('results').style.display = 'none';
+    document.getElementById('reset-btn').style.display = 'none';
+    document.getElementById('error-card').style.display = 'none';
+    document.getElementById('check-btn').disabled = false;
+    draftEl.focus();
+  }
+</script>
+
+</body>
+</html>
